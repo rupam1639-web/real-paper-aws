@@ -1,0 +1,101 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: CertProof - cryptographic certificate issuance & verification
+
+Parameters:
+  AdminKey:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: Secret the issuer portal sends in the x-admin-key header
+  FrontendUrl:
+    Type: String
+    Description: Public URL of the verifier page (encoded into the QR code), e.g. https://USER.github.io/certproof
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 20
+    MemorySize: 512
+
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+    Description: CORS origin of your frontend, e.g. https://USER.github.io (no path). Use '*' only for testing.
+
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: certId, AttributeType: S}
+        - {AttributeName: sha256, AttributeType: S}
+      KeySchema:
+        - {AttributeName: certId, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: hash-index
+          KeySchema:
+            - {AttributeName: sha256, KeyType: HASH}
+          Projection: {ProjectionType: ALL}
+
+  SigningKey:
+    Type: AWS::KMS::Key
+    Properties:
+      KeySpec: ECC_NIST_P256
+      KeyUsage: SIGN_VERIFY
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'}
+            Action: 'kms:*'
+            Resource: '*'
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowHeaders: ['content-type', 'x-admin-key']
+        AllowMethods: [GET, POST, OPTIONS]
+
+  Function:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: app.handler
+      Environment:
+        Variables:
+          TABLE: !Ref Table
+          BUCKET: !Ref Bucket
+          KEY_ID: !Ref SigningKey
+          ADMIN_KEY: !Ref AdminKey
+          FRONTEND_URL: !Ref FrontendUrl
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
+        - S3CrudPolicy: {BucketName: !Ref Bucket}
+        - Statement:
+            - Effect: Allow
+              Action: [kms:Sign, kms:Verify]
+              Resource: !GetAtt SigningKey.Arn
+      Events:
+        Issue:      {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: /issue}}
+        VerifyId:   {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: GET,  Path: '/verify/{id}'}}
+        Revoke:     {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: /revoke}}
+        VerifyFile: {Type: HttpApi, Properties: {ApiId: !Ref Api, Method: POST, Path: /verify-file}}
+
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.amazonaws.com'
