@@ -11,17 +11,16 @@ Parameters:
   FrontendUrl:
     Type: String
     Description: Public URL of the verifier page (encoded into the QR code), e.g. https://USER.github.io/certproof
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+    Description: CORS origin of your frontend, e.g. https://USER.github.io (no path). Use '*' only for testing.
 
 Globals:
   Function:
     Runtime: python3.12
     Timeout: 20
     MemorySize: 512
-
-  AllowedOrigin:
-    Type: String
-    Default: '*'
-    Description: CORS origin of your frontend, e.g. https://USER.github.io (no path). Use '*' only for testing.
 
 Resources:
   Bucket:
