@@ -1,5 +1,6 @@
 """CertProof Lambda: issue certificates, verify by ID, verify by uploaded file."""
 import base64, hashlib, hmac, io, json, os, re, uuid
+from urllib.parse import unquote
 from datetime import datetime, timezone
 
 import boto3, qrcode
@@ -10,9 +11,11 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE"])
-s3 = boto3.client("s3")
+from botocore.config import Config
+s3 = boto3.client("s3", config=Config(signature_version="s3v4"))
 kms = boto3.client("kms")
-BUCKET, KEY_ID = os.environ["BUCKET"], os.environ["KEY_ID"]
+BUCKET, KEY_ID = os.environ["BUCKET"], os.environ.get("KEY_ID", "")
+SIGN_SECRET = os.environ.get("SIGN_SECRET", "")   # used when no KMS key is configured (HMAC-SHA256)
 
 
 def resp(code, body):
@@ -29,11 +32,15 @@ def payload(item) -> bytes:
 
 
 def sign(item) -> str:
+    if not KEY_ID:
+        return hmac.new(SIGN_SECRET.encode(), payload(item), hashlib.sha256).hexdigest()
     r = kms.sign(KeyId=KEY_ID, Message=payload(item), MessageType="RAW", SigningAlgorithm="ECDSA_SHA_256")
     return base64.b64encode(r["Signature"]).decode()
 
 
 def signature_ok(item) -> bool:
+    if not KEY_ID:
+        return hmac.compare_digest(item.get("signature", ""), sign({**item}))
     try:
         r = kms.verify(KeyId=KEY_ID, Message=payload(item), MessageType="RAW",
                        Signature=base64.b64decode(item["signature"]), SigningAlgorithm="ECDSA_SHA_256")
@@ -153,6 +160,18 @@ ROUTES = {"POST /issue": issue, "GET /verify/{id}": verify_id, "POST /verify-fil
           "POST /revoke": revoke}
 
 
+def route_of(event):
+    """Works behind API Gateway (routeKey) and Lambda Function URLs (rawPath)."""
+    rk = event.get("routeKey")
+    if rk and rk != "$default":
+        return rk
+    m, path = event["requestContext"]["http"]["method"], event["rawPath"]
+    if m == "GET" and path.startswith("/verify/"):
+        event["pathParameters"] = {"id": unquote(path[len("/verify/"):])}
+        return "GET /verify/{id}"
+    return f"{m} {path}"
+
+
 def handler(event, context):
-    fn = ROUTES.get(event["routeKey"])
+    fn = ROUTES.get(route_of(event))
     return fn(event) if fn else resp(404, {"error": "not found"})
