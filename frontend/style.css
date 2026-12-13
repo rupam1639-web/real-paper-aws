@@ -1,0 +1,23 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Serif:wght@600&display=swap');
+:root{--ink:#14213D;--bg:#F6F7F9;--card:#fff;--line:#D5DAE3;--ok:#16794F;--bad:#B3261E;--warn:#9A6200;--muted:#5B6578}
+@media (prefers-color-scheme:dark){:root{--ink:#E6EAF2;--bg:#10151F;--card:#182030;--line:#2B3650;--ok:#4CC38A;--bad:#FF8A80;--warn:#F2B84B;--muted:#9AA6BD}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'IBM Plex Sans',system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:40px 20px 64px}
+h1{font:600 30px/1.2 'IBM Plex Serif',Georgia,serif;margin:0 0 6px}
+p.sub{color:var(--muted);margin:0 0 28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input,button{font:inherit;width:100%;padding:11px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input:focus-visible,button:focus-visible,.tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+button.go{margin-top:18px;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;cursor:pointer}
+.tabs{display:flex;gap:8px;margin-bottom:16px}.tabs button{width:auto;flex:1;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.result{margin-top:22px;border:2px solid var(--line);border-radius:10px;padding:18px}
+.result h2{margin:0 0 4px;font:600 22px 'IBM Plex Serif',Georgia,serif}
+.result.GENUINE{border-color:var(--ok)}.GENUINE h2{color:var(--ok)}
+.result.REVOKED{border-color:var(--warn)}.REVOKED h2{color:var(--warn)}
+.result.TAMPERED,.result.INVALID{border-color:var(--bad)}.TAMPERED h2,.INVALID h2{color:var(--bad)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:14px 0 0}dt{color:var(--muted)}dd{margin:0;word-break:break-all}
+.hide{display:none}
+@media (prefers-reduced-motion:no-preference){.result{animation:pop .25s ease-out}@keyframes pop{from{transform:scale(.97);opacity:0}}}
