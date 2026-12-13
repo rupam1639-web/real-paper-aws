@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Verify a certificate</title>
+<link rel="stylesheet" href="style.css"><script src="config.js"></script></head><body><main>
+<h1>Verify a certificate</h1>
+<p class="sub">Check that a certificate was issued by the organisation and has not been edited.</p>
+<div class="card">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-id" aria-selected="true">Certificate ID</button>
+    <button role="tab" id="t-file" aria-selected="false">Upload PDF</button>
+  </div>
+  <div id="p-id"><label for="cid">Certificate ID</label><input id="cid" placeholder="CERT-1A2B3C4D5E6F" autocomplete="off"></div>
+  <div id="p-file" class="hide">
+    <label for="file">Certificate PDF</label><input id="file" type="file" accept="application/pdf">
+    <label for="cid2">Certificate ID (optional, helps detect edits)</label><input id="cid2" autocomplete="off">
+  </div>
+  <button class="go" id="go">Verify certificate</button>
+</div>
+<div id="out" aria-live="polite"></div>
+<script>
+const $=id=>document.getElementById(id);let mode='id';
+function tab(m){mode=m;$('p-id').classList.toggle('hide',m!=='id');$('p-file').classList.toggle('hide',m!=='file');
+  $('t-id').ariaSelected=m==='id';$('t-file').ariaSelected=m==='file';}
+$('t-id').onclick=()=>tab('id');$('t-file').onclick=()=>tab('file');
+const q=new URLSearchParams(location.search).get('id');if(q){$('cid').value=q;setTimeout(()=>$('go').click(),0)}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function show(r){const c=r.certificate,title={GENUINE:'Genuine and unmodified',TAMPERED:'Tampered',REVOKED:'Revoked',INVALID:'Invalid'}[r.status];
+  $('out').innerHTML=`<div class="result ${r.status}"><h2>${title}</h2><div>${esc(r.message||'')}</div>`+(c?
+  `<dl><dt>Name</dt><dd>${esc(c.name)}</dd><dt>Course / event</dt><dd>${esc(c.course)}</dd><dt>Date</dt><dd>${esc(c.date)}</dd>
+   <dt>Certificate ID</dt><dd>${esc(c.certId)}</dd><dt>SHA-256</dt><dd>${esc(c.sha256)}</dd></dl>`:'')+'</div>';}
+const b64=f=>new Promise(res=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.readAsDataURL(f)});
+$('go').onclick=async()=>{$('go').disabled=true;$('out').textContent='Checking…';
+  try{let r;
+    if(mode==='id'){const id=$('cid').value.trim();if(!id)throw Error('Enter a certificate ID.');
+      r=await fetch(`${API_URL}/verify/${encodeURIComponent(id)}`);}
+    else{const f=$('file').files[0];if(!f)throw Error('Choose a PDF to upload.');
+      r=await fetch(`${API_URL}/verify-file`,{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({file:await b64(f),certId:$('cid2').value})});}
+    show(await r.json());
+  }catch(e){$('out').innerHTML=`<div class="result INVALID"><h2>Could not verify</h2>${esc(e.message)}</div>`}
+  $('go').disabled=false};
+</script></main></body></html>
